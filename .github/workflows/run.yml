@@ -1,0 +1,39 @@
+name: run
+on:
+  push: { branches: [main] }
+  schedule: [{ cron: "17 */6 * * *" }]
+  workflow_dispatch: { inputs: { minutes: { default: "330" } } }
+env: { KIND_VERSION: v0.33.0, KWOK_VERSION: v0.8.0 }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q -r requirements.txt
+      - run: |
+          curl -sSLo kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64 && sudo install kind /usr/local/bin/kind
+      - run: python -m pytest -q
+        env: { RUN_CLUSTER_TESTS: "1" }
+  run:
+    needs: test
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions: { contents: read }
+    strategy:
+      fail-fast: false
+      matrix: { backend: [kind, kind, kind, kind, kind, kind, kwok, kwok] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q -r requirements.txt
+      - run: |
+          curl -sSLo kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64 && sudo install kind /usr/local/bin/kind
+          curl -sSLo kwokctl https://github.com/kubernetes-sigs/kwok/releases/download/${KWOK_VERSION}/kwokctl-linux-amd64 && sudo install kwokctl /usr/local/bin/kwokctl
+      - run: python -m rec --backend ${{ matrix.backend }} --minutes ${{ inputs.minutes || '330' }} --sink hub:DATA_REPO --seed ${{ github.run_id }}${{ strategy.job-index }}
+        env: { HF_TOKEN: "${{ secrets.HF_TOKEN }}", DATA_REPO: "${{ secrets.DATA_REPO }}" }
