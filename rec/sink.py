@@ -28,17 +28,24 @@ class DirSink:
     def write(self, name: str, rows: list[dict]) -> None:
         _dump(self.root / f"{name}.jsonl.gz", rows)
 
+    def download(self, name: str) -> Path:
+        return self.root / name
+
 
 class HubSink:
     """Each batch is written to ``pending/`` first and removed only once it is uploaded; older batches go first."""
 
     def __init__(self, repo_id: str, token: str, upload=None, waits=(5, 15, 45), pending: Path = Path("pending"),
-                 sleep=time.sleep):
+                 sleep=time.sleep, download=None):
         self.repo_id, self.waits, self.pending, self.sleep = repo_id, waits, Path(pending), sleep
-        if upload is None:
+        if upload is None or download is None:
             from huggingface_hub import HfApi
-            upload = HfApi(token=token).upload_file
-        self.upload = upload
+            api = HfApi(token=token)
+            upload, download = upload or api.upload_file, download or api.hf_hub_download
+        self.upload, self._download = upload, download
+
+    def download(self, name: str) -> Path:
+        return Path(self._download(repo_id=self.repo_id, filename=name, repo_type="dataset"))
 
     def _send(self, path: Path) -> bool:
         for wait in (0, *self.waits):

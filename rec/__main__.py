@@ -19,6 +19,7 @@ from .cluster import kind_cluster, kwok_cluster
 from .mutate import FAMILIES
 from .record import record_one
 from .sink import Sink, open_sink
+from .tasks import load_tasks, run_tasks, shard
 
 MAX_FAILURES_IN_A_ROW = 5
 # kwok has no kubelet: pods turn Ready whatever their image, command, probe or settings, and nothing provisions volumes.
@@ -84,9 +85,21 @@ def main() -> None:
     ap.add_argument("--minutes", type=float, default=330)
     ap.add_argument("--sink", required=True)
     ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--tasks", default="", help="where the task list is (same forms as --sink); empty = random mode")
+    ap.add_argument("--round", type=int, default=None)
+    ap.add_argument("--shard", default="0/1", help="this job's share of the list: index/count")
     a = ap.parse_args()
     sink = open_sink(a.sink)
     name = f"r{a.seed % 100000}"
+    if a.tasks:
+        index, count = (int(x) for x in a.shard.split("/"))
+        mine = shard(load_tasks(open_sink(a.tasks), a.round), a.backend, index, count)
+        factory = (lambda: kind_cluster(name)) if a.backend == "kind" else (lambda: kwok_cluster(name))
+        res = run_tasks(factory, a.backend, mine, sink, a.seed, a.minutes, storage=a.backend == "kind")
+        pending = sink.pending_count() if hasattr(sink, "pending_count") else 0
+        print(f"tasks {len(mine)}, recorded {res.done}, skipped {res.skipped}, failed {res.failures}, "
+              f"waiting to upload {pending}", flush=True)
+        sys.exit(0 if res.done > 0 and not res.stopped_early and pending == 0 else 1)
     if a.backend == "kind":
         result = run(lambda: kind_cluster(name), "kind", a.minutes, sink, a.seed)
     else:

@@ -2,7 +2,7 @@ name: run
 on:
   push: { branches: [main] }
   schedule: [{ cron: "17 */6 * * *" }]
-  workflow_dispatch: { inputs: { minutes: { default: "330" } } }
+  workflow_dispatch: { inputs: { minutes: { default: "330" }, round: { default: "" } } }
 env: { KIND_VERSION: v0.33.0, KWOK_VERSION: v0.8.0 }
 jobs:
   test:
@@ -26,7 +26,28 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
-      matrix: { backend: [kind, kind, kind, kind, kind, kind, kwok, kwok] }
+      matrix:
+        include:
+          - { backend: kind, shard: "0/18" }
+          - { backend: kind, shard: "1/18" }
+          - { backend: kind, shard: "2/18" }
+          - { backend: kind, shard: "3/18" }
+          - { backend: kind, shard: "4/18" }
+          - { backend: kind, shard: "5/18" }
+          - { backend: kind, shard: "6/18" }
+          - { backend: kind, shard: "7/18" }
+          - { backend: kind, shard: "8/18" }
+          - { backend: kind, shard: "9/18" }
+          - { backend: kind, shard: "10/18" }
+          - { backend: kind, shard: "11/18" }
+          - { backend: kind, shard: "12/18" }
+          - { backend: kind, shard: "13/18" }
+          - { backend: kind, shard: "14/18" }
+          - { backend: kind, shard: "15/18" }
+          - { backend: kind, shard: "16/18" }
+          - { backend: kind, shard: "17/18" }
+          - { backend: kwok, shard: "0/2" }
+          - { backend: kwok, shard: "1/2" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,5 +56,5 @@ jobs:
       - run: |
           curl -sSLo kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64 && sudo install kind /usr/local/bin/kind
           curl -sSLo kwokctl https://github.com/kubernetes-sigs/kwok/releases/download/${KWOK_VERSION}/kwokctl-linux-amd64 && sudo install kwokctl /usr/local/bin/kwokctl
-      - run: python -m rec --backend ${{ matrix.backend }} --minutes ${{ inputs.minutes || '330' }} --sink hub:DATA_REPO --seed ${{ github.run_id }}${{ strategy.job-index }}
+      - run: python -m rec --backend ${{ matrix.backend }} --minutes ${{ inputs.minutes || '330' }} --sink hub:DATA_REPO --seed ${{ github.run_id }}${{ strategy.job-index }} ${{ inputs.round && format('--tasks hub:DATA_REPO --round {0} --shard {1}', inputs.round, matrix.shard) || '' }}
         env: { HF_TOKEN: "${{ secrets.HF_TOKEN }}", DATA_REPO: "${{ secrets.DATA_REPO }}" }

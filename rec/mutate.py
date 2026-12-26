@@ -29,10 +29,13 @@ class Change:
     old: object
     new: object
     family: str = field(default="", compare=False)  # where it was drawn from; never part of the record
+    delay: int = field(default=0, compare=False)  # seconds after the first change (task lists only)
 
     def as_dict(self) -> dict:
         d = asdict(self)
         d.pop("family")
+        if not d["delay"]:
+            d.pop("delay")
         return d
 
 

@@ -25,7 +25,7 @@ def test_one_incident_records_before_changes_and_three_afters():
     assert len(t.after) == len(WAITS) and t.before.listings["deployments"]
     assert c.deleted == ["inc-11"]
     d = t.as_dict()
-    assert set(d) == {"id", "backend", "app_seed", "settled", "before", "changes", "rejected", "after"}
+    assert set(d) == {"id", "backend", "app_seed", "settled", "before", "changes", "rejected", "after", "waits"}
 
 
 def test_rejected_change_is_kept_and_namespace_still_deleted():
@@ -114,3 +114,9 @@ def test_harmless_rollouts_come_first_so_old_replicasets_are_normal():
     assert len(deps) == 4  # app, two warm-up rollouts, the change
     notes = [d["spec"]["template"]["metadata"].get("annotations", {}) for d in deps[1]]
     assert any("rollout" in n for n in notes)
+
+
+def test_record_one_captures_five_snapshots_and_says_when():
+    t = record_one(Watch(), "fake", 12, random.Random(12), sleep=nosleep)
+    assert len(t.after) == 5 and t.waits == [10, 20, 30, 60, 90]
+    assert t.as_dict()["waits"] == [10, 20, 30, 60, 90]
